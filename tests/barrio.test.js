@@ -252,5 +252,25 @@ test('jugadores realistas: relieve de piel y tela, sombreado propio y luz de est
   assert(r.piel&&r.nmap>=4&&r.vcol>=5&&r.env&&!errors.length,'resultado '+JSON.stringify(r)+' '+errors.join('|'));
 }));
 
+test('jugabilidad: golpe a tiempo, mira, remate por 3, estadísticas y botón de gráficos',async()=>withCar({},async({page,errors})=>{
+  const r=await page.evaluate(()=>{const P=window.__padel,ks=Object.keys(P.CHARS).filter(k=>P.CHARS[k].spd);const U=window.update;window.update=function(){};
+    P.newMatch({mode:'bots',chars:[ks[0],ks[1],ks[2],ks[3]],ctrls:['human','ai','ai','ai'],me:0,diff:'normal',len:'quick',golden:true,outPlay:true});
+    const grades={},seen=new Set();let mira=false,early=0;
+    for(let i=0;i<60*400&&!P.S.over;i++){const S=P.S,me=S.players[0],b=S.ball;
+      if(S.phase==='serve'&&S.server===0&&!me.buf)window.pressShot('bandeja');
+      const coming=S.phase==='rally'&&S.rs.last!==0&&b.live;P.keys['KeyD']=coming&&i%600<300;
+      if(coming){const d=Math.hypot(b.x-me.x,b.y-me.y);if(!me.buf&&d<(i%5000<2500?2.2:6.5)){window.pressShot(b.z>2?'remate':'bandeja');}if(window.aimMark())mira=true;}
+      U(1/60);for(const f of S.fx)if(!seen.has(f)){seen.add(f);grades[f.txt]=(grades[f.txt]||0)+1;}}
+    P.keys['KeyD']=false;
+    // remate perfecto junto a la red con bola alta: sale por 3 o por 4 casi siempre
+    let kicks=0;for(let k=0;k<20;k++){const S=P.S;S.phase='rally';const me=S.players[0];me.x=7.5;me.y=5;me.mx=me.my=0;Object.assign(S.ball,{x:7.6,y:5.2,z:2.6,vx:-1,vy:0,vz:-1,live:true,kick:false,out:false});S.rs={last:1,bounces:1,crossed:true,serve:false,net:false};window.hit(me,'remate','perfect');if(S.ball.kick)kicks++;}
+    const st=JSON.parse(JSON.stringify(P.S.st));P.S.over={winner:0};P.showEnd();const tabla=document.querySelector('#endStats table')?.textContent||'';
+    window.update=U;P.quitToMenu&&P.quitToMenu();
+    const g0=JSON.parse(localStorage.getItem('padel_opt')||'{}').gfx;document.querySelector('#bGfx').click();const g1=JSON.parse(localStorage.getItem('padel_opt')||'{}').gfx;const q=P.GFX;
+    return {grades,mira,kicks,st,tabla:tabla.includes('Golpes ganadores')&&tabla.includes('perfectos'),gfxCambia:g0!==g1,calidadIgual:q===P.GFX,dosIds:document.querySelectorAll('#bGfx').length};});
+  const g=r.grades;
+  assert((g['¡PERFECTO!']||0)+(g['¡REMATE POR 3!']||0)+(g['¡REMATE POR 4!']||0)>=3&&(g['BIEN']||0)+(g['PRONTO']||0)>=1&&r.mira&&r.kicks>=6&&r.st.perf[0]>=3&&(r.st.win[0]+r.st.err[0]+r.st.win[1]+r.st.err[1])>=3&&r.tabla&&r.gfxCambia&&r.calidadIgual&&r.dosIds===1,'resultado '+JSON.stringify(r));
+}));
+
 module.exports={withCar};
 if(require.main===module)run();
